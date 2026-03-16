@@ -654,9 +654,9 @@ class Model(nn.Module, PyTorchModelHubMixin,
         args = {**self.overrides, **custom, **kwargs, "mode": "val"}  # highest priority args on the right
 
         validator = (validator or self._smart_load("validator"))(args=args, _callbacks=self.callbacks)
-        validator(model=self.model)
+        stats = validator(model=self.model)
         self.metrics = validator.metrics
-        return validator.metrics
+        return validator.metrics, stats
 
     def benchmark(
         self,

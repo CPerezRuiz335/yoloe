@@ -283,6 +283,33 @@ class v8SegmentationLoss(v8DetectionLoss):
             (self.reg_max * 4, self.nc), 1
         )
 
+        actual_cls = set(batch["cls"].detach().unique().tolist())
+        prev_cls = set(self.hyp.prev_classes)
+        actual_cls.difference(prev_cls)
+
+        if self.hyp.distillation and not self.hyp.save_feature_maps:
+            ... # breakpoint()
+
+        if not prev_cls and self.hyp.distillation and batch.get('training', False):
+
+            feats_distill = batch['feature_maps']
+            teacher_distri, teacher_scores = torch.cat(
+                [xi.view(feats_distill[0].shape[0], self.no, -1) for xi in feats_distill], 
+                2).split((self.reg_max * 4, self.nc), 1)
+            
+            kv_loss = torch.nn.KLDivLoss(reduction="batchmean", log_target=True)
+            loss = torch.cat([loss, kv_loss(
+                F.log_softmax(pred_distri, dim=1),
+                F.log_softmax(teacher_distri, dim=1).cuda()
+            ).unsqueeze(0)])
+            loss[4] *= self.hyp.distill # distillation gain
+
+            loss = torch.cat([loss, kv_loss(
+                F.log_softmax(pred_scores, dim=1),
+                F.log_softmax(teacher_scores, dim=1).cuda()
+            ).unsqueeze(0)])
+            loss[5] *= self.hyp.distill # distillation gain
+
         # B, grids, ..
         pred_scores = pred_scores.permute(0, 2, 1).contiguous()
         pred_distri = pred_distri.permute(0, 2, 1).contiguous()
@@ -771,6 +798,7 @@ class TVPDetectLoss:
         self.vp_criterion = v8DetectionLoss(model)
     
     def __call__(self, preds, batch):
+        breakpoint()
         feats = preds[1] if isinstance(preds, tuple) else preds
         
         assert(self.tp_criterion.reg_max == self.vp_criterion.reg_max)
@@ -810,7 +838,8 @@ class TVPSegmentLoss:
         vp_feats = []
         vnc = feats[0].shape[1] - self.tp_criterion.reg_max * 4 - self.tp_criterion.nc
         if vnc == 0:
-            loss = torch.zeros(4, device=self.tp_criterion.device, requires_grad=True)
+            n_loss = 6 if self.vp_criterion.hyp.distillation else 4 
+            loss = torch.zeros(n_loss, device=self.tp_criterion.device, requires_grad=True)
             return loss.sum(), loss.detach()
         
         self.vp_criterion.nc = vnc
@@ -821,6 +850,27 @@ class TVPSegmentLoss:
             self.tp_criterion.nc, vnc), dim=1) for xi in feats]:
             tp_feats.append(torch.cat((box, cls_tp), dim=1))
             vp_feats.append(torch.cat((box, cls_vp), dim=1))
+
+        def to_cpu(obj):
+            if isinstance(obj, torch.Tensor):
+                return obj.cpu()
+            elif isinstance(obj, (list, tuple)):
+                return type(obj)(to_cpu(x) for x in obj)
+            else:
+                return obj
+        
+        p = Path(batch['im_file'][0])
+        out = p.parents[1].with_name("features") / p.parent.name / (str(batch['idx']) + ".pt")
+        
+        breakpoint()
+        if self.vp_criterion.hyp.save_feature_maps:
+            out.parent.mkdir(parents=True, exist_ok=True)
+            torch.save(to_cpu(vp_feats), out)
+        elif self.vp_criterion.hyp.distillation:
+            if out.parent.exists():
+                batch['feature_maps'] = torch.load(out)
+            else:
+                raise RuntimeError(f"Teacher's features not found in {str(out)}")
 
         vp_loss = self.vp_criterion((vp_feats, pred_masks, proto), batch)
         

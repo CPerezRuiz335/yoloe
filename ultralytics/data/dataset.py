@@ -15,6 +15,7 @@ from torch.utils.data import ConcatDataset
 from ultralytics.utils import LOCAL_RANK, NUM_THREADS, TQDM, colorstr
 from ultralytics.utils.ops import resample_segments
 from ultralytics.utils.torch_utils import TORCHVISION_0_18
+import random
 
 from .augment import (
     Compose,
@@ -250,14 +251,117 @@ class YOLODataset(BaseDataset):
                 value = torch.stack(value, 0)
             if k == "visuals":
                 value = torch.nn.utils.rnn.pad_sequence(value, batch_first=True)
-            if k in {"masks", "keypoints", "bboxes", "cls", "segments", "obb"}:
-                value = torch.cat(value, 0)
+            try:
+                if k in {"masks", "keypoints", "bboxes", "cls", "segments", "obb"}:
+                    value = torch.cat(value, 0)
+            except:
+                breakpoint()
             new_batch[k] = value
         new_batch["batch_idx"] = list(new_batch["batch_idx"])
         for i in range(len(new_batch["batch_idx"])):
             new_batch["batch_idx"][i] += i  # add target image index for build_targets()
         new_batch["batch_idx"] = torch.cat(new_batch["batch_idx"], 0)
         return new_batch
+
+
+class YOLOCLDataset(YOLODataset):
+    """
+    CL Dataset
+    """
+
+    def __init__(self, *args, **kwargs):
+        """Initializes the YOLODataset with optional configurations for segments and keypoints."""
+        self.hyp = kwargs["hyp"]
+        super().__init__(*args, **kwargs)
+
+    def update_labels(self, include_class): # include class is optional list
+        breakpoint()
+        include_class_array = np.array(self.hyp.prev_classes).reshape(1, -1)
+
+        for i in range(len(self.labels)):
+            #if include_class is not None:
+            cls = self.labels[i]["cls"]
+            bboxes = self.labels[i]["bboxes"]
+            segments = self.labels[i]["segments"]
+            keypoints = self.labels[i]["keypoints"]
+            j = (cls == include_class_array).any(1)
+            self.labels[i]["cls"] = cls[j]
+            self.labels[i]["bboxes"] = bboxes[j]
+            if segments:
+                self.labels[i]["segments"] = [segments[si] for si, idx in enumerate(j) if idx]
+            if keypoints is not None:
+                self.labels[i]["keypoints"] = keypoints[j]
+
+            if self.single_cls:
+                self.labels[i]["cls"][:, 0] = 0
+                if "texts" in self.labels[i]:
+                    del self.labels[i]["texts"]
+
+        # Now they are filtered by prev_classes, time to remove the ones exceeding 
+        # buffer limit
+        random.seed(1234)
+        cls_to_idx = {i: [] for i in self.hyp.prev_classes}
+
+
+        for i in range(len(self.labels)):
+            #if include_class is not None:
+            cls = self.labels[i]["cls"]
+            if not cls.size:
+                continue
+            for j, cls_ in enumerate(cls):
+                cls_to_idx[cls_.astype(int).item()].append(
+                    (i, j)
+                )
+        
+        instances_per_class = self.hyp.buffer_size // len(cls_to_idx)
+        cls_to_idx_sampled = {
+            i: values if instances_per_class >= len(values) else random.sample(values, instances_per_class)
+            for i, values in cls_to_idx.items() 
+        }
+
+        img_to_keep = {}
+
+        for _, sampled_list in cls_to_idx_sampled.items():
+            for img_idx, bbox_idx in sampled_list:
+                if img_idx not in img_to_keep:
+                    img_to_keep[img_idx] = set()
+                img_to_keep[img_idx].add(bbox_idx)
+
+        # 5) Filter each image keeping only sampled bbox indices
+        for i in range(len(self.labels)):
+            keep_idxs = img_to_keep.get(i, set())
+
+            if not keep_idxs:
+                # no sampled instances for this image -> make it empty
+                self.labels[i]["cls"] = self.labels[i]["cls"][:0]
+                self.labels[i]["bboxes"] = self.labels[i]["bboxes"][:0]
+
+                if self.labels[i]["segments"]:
+                    self.labels[i]["segments"] = []
+
+                if self.labels[i]["keypoints"] is not None:
+                    self.labels[i]["keypoints"] = self.labels[i]["keypoints"][:0]
+
+                continue
+
+            keep_idxs = sorted(keep_idxs)
+
+            self.labels[i]["cls"] = self.labels[i]["cls"][keep_idxs]
+            self.labels[i]["bboxes"] = self.labels[i]["bboxes"][keep_idxs]
+
+            if self.labels[i]["segments"]:
+                self.labels[i]["segments"] = [self.labels[i]["segments"][k] for k in keep_idxs]
+
+            if self.labels[i]["keypoints"] is not None:
+                self.labels[i]["keypoints"] = self.labels[i]["keypoints"][keep_idxs]
+
+        breakpoint()
+
+
+
+
+    
+
 
 
 class YOLOMultiModalDataset(YOLODataset):

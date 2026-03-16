@@ -9,7 +9,7 @@ import torch
 from PIL import Image
 from torch.utils.data import dataloader, distributed
 
-from ultralytics.data.dataset import GroundingDataset, YOLODataset, YOLOMultiModalDataset
+from ultralytics.data.dataset import GroundingDataset, YOLOCLDataset, YOLODataset, YOLOMultiModalDataset
 from ultralytics.data.loaders import (
     LOADERS,
     LoadImagesAndVideos,
@@ -81,9 +81,12 @@ def seed_worker(worker_id):  # noqa
     random.seed(worker_seed)
 
 
-def build_yolo_dataset(cfg, img_path, batch, data, mode="train", rect=False, stride=32, multi_modal=False, load_vp=True):
+def build_yolo_dataset(cfg, img_path, batch, data, mode="train", rect=False, stride=32, multi_modal=False, 
+                       load_vp=True, CL=False):
     """Build YOLO Dataset."""
+    breakpoint()
     dataset = YOLOMultiModalDataset if multi_modal else YOLODataset
+    dataset = YOLOCLDataset if CL else dataset
     return dataset(
         img_path=img_path,
         imgsz=cfg.imgsz,
@@ -100,7 +103,7 @@ def build_yolo_dataset(cfg, img_path, batch, data, mode="train", rect=False, str
         classes=cfg.classes,
         data=data,
         fraction=cfg.fraction if mode == "train" else 1.0,
-        load_vp=cfg.load_vp and load_vp
+        load_vp=cfg.load_vp and load_vp,
     )
 
 
@@ -127,11 +130,12 @@ def build_grounding(cfg, img_path, json_file, batch, mode="train", rect=False, s
 
 
 def build_dataloader(dataset, batch, workers, shuffle=True, rank=-1):
+    breakpoint()
     """Return an InfiniteDataLoader or DataLoader for training or validation set."""
     batch = min(batch, len(dataset))
     nd = torch.cuda.device_count()  # number of CUDA devices
     nw = min(os.cpu_count() // max(nd, 1), workers)  # number of workers
-    sampler = None if rank == -1 else distributed.DistributedSampler(dataset, shuffle=shuffle)
+    sampler = None if rank == -1 else distributed.DistributedSampler(dataset, shuffle=False) # !!!
     generator = torch.Generator()
     generator.manual_seed(6148914691236517205 + RANK)
     return InfiniteDataLoader(
@@ -143,7 +147,7 @@ def build_dataloader(dataset, batch, workers, shuffle=True, rank=-1):
         pin_memory=PIN_MEMORY,
         collate_fn=getattr(dataset, "collate_fn", None),
         worker_init_fn=seed_worker,
-        generator=generator,
+        generator=generator
     )
 
 

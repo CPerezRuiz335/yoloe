@@ -12,6 +12,7 @@ from ultralytics.utils import LOGGER, NUM_THREADS, ops
 from ultralytics.utils.checks import check_requirements
 from ultralytics.utils.metrics import SegmentMetrics, box_iou, mask_iou
 from ultralytics.utils.plotting import output_to_target, plot_images
+from ultralytics.data.converter import coco80_to_coco91_class
 
 
 class SegmentationValidator(DetectionValidator):
@@ -327,6 +328,8 @@ class SegmentationValidator(DetectionValidator):
                 for i, eval in enumerate(vals):
                     print("=" * 40, "BOX EVAL" if i == 0 else "MASK EVAL", "=" * 40)
                     eval.params.imgIds = [int(Path(x).stem) for x in self.dataloader.dataset.im_files]  # im to eval
+                    mapping = coco80_to_coco91_class() # !!!
+                    eval.params.catIds = [mapping[i] for i in self.args.classes]
                     eval.evaluate()
                     eval.accumulate()
                     eval.summarize()
@@ -347,4 +350,5 @@ class SegmentationValidator(DetectionValidator):
 
             except Exception as e:
                 LOGGER.warning(f"{pkg} unable to run: {e}")
+        
         return stats

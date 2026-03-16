@@ -763,6 +763,32 @@ class YOLOEModel(DetectionModel):
         if preds is None:
             preds = self.forward(batch["img"], tpe=batch.get("txt_feats", None), 
                                  vpe=batch["visuals"] if self.args.load_vp else None)
+
+        def to_cpu(obj):
+            if isinstance(obj, torch.Tensor):
+                return obj.cpu()
+            elif isinstance(obj, (list, tuple)):
+                return type(obj)(to_cpu(x) for x in obj)
+            else:
+                return obj
+        if "idx" in batch:
+            batch['training'] = True
+
+            p = Path(batch['im_file'][0])
+            out = Path("/mnt/DATA/coco/features") / (str(batch['idx']) + ".pt")
+            
+            if self.criterion.hyp.save_feature_maps:
+                out.parent.mkdir(parents=True, exist_ok=True)
+                torch.save(to_cpu(preds[0]), out)
+            elif self.criterion.hyp.distillation:
+                if out.parent.exists():
+                    batch['feature_maps'] = torch.load(out)
+                else:
+                    raise RuntimeError(f"Teacher's features not found in {str(out)}")
+        else:
+            batch['training'] = False
+
+
         return self.criterion(preds, batch)
     
     def init_criterion(self):

@@ -35,7 +35,7 @@ extends = yaml_load(extend_cfg_path)
 assert(all(k in defaults for k in extends))
 LOGGER.info(f"Extends: {extends}")
 
-model = YOLOE("yoloe-v8l-seg-det.pt")
+model = YOLOE(f"/LENA/pretrained_weights/yoloe-v8s-seg.pt")
 
 # Ensure pe is set for classes
 names = ["object"]
@@ -54,4 +54,4 @@ freeze.extend([f"{head_index}.cv3.0.0", f"{head_index}.cv3.0.1", f"{head_index}.
 model.train(data=data, batch=128, epochs=1, **extends, close_mosaic=1, \
     optimizer='AdamW', lr0=2e-3, warmup_bias_lr=0.0, \
         weight_decay=0.025, momentum=0.9, workers=4, \
-        trainer=YOLOEPEFreeTrainer, device='0,1,2,3,4,5,6,7', freeze=freeze, single_cls=True, train_pe_path=pe_path)
+        trainer=YOLOEPEFreeTrainer, device='0', freeze=freeze, single_cls=True, train_pe_path=pe_path)

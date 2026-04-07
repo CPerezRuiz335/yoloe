@@ -112,7 +112,13 @@ class YOLOEPECLSegTrainer(SegmentationTrainer):
             batch (int, optional): Size of batches, this is for `rect`. Defaults to None.
         """
         gs = max(int(de_parallel(self.model).stride.max() if self.model else 0), 32)
-        return build_yolo_dataset(self.args, 
+        prev_args_cls = self.args.classes.copy()
+        if mode == "val":
+            self.args.classes += self.args.prev_classes
+        if mode == "train" and CL:
+            self.args.classes = self.args.prev_classes
+
+        out = build_yolo_dataset(self.args, 
                                   img_path, 
                                   batch, 
                                   self.data, 
@@ -120,6 +126,8 @@ class YOLOEPECLSegTrainer(SegmentationTrainer):
                                   rect=mode == "val", 
                                   stride=gs,
                                   CL=CL)
+        self.args.classes = prev_args_cls
+        return out
 
 
     def get_dataloader(self, dataset_path, batch_size=16, rank=0, mode="train"):

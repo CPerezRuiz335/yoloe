@@ -281,7 +281,7 @@ class BaseTrainer:
         # Batch size
         if self.batch_size < 1 and RANK == -1:  # single-GPU only, estimate best batch size
             self.args.batch = self.batch_size = self.auto_batch()
-
+        
         # Dataloaders
         batch_size = self.batch_size // max(world_size, 1)
         self.train_loader = self.get_dataloader(self.trainset, batch_size=batch_size, rank=LOCAL_RANK, mode="train")
@@ -364,8 +364,9 @@ class BaseTrainer:
             self.tloss = None
             primer_dataloader = True
             for i, batch in pbar:
+                batch['idx'] = i
                 self.run_callbacks("on_train_batch_start")
-                batch["idx"] = i
+
                 # Warmup
                 ni = i + nb * epoch
                 if ni <= nw:

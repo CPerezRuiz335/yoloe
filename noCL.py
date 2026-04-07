@@ -8,7 +8,7 @@ from ultralytics.data.utils import check_det_dataset
 import random 
 
 TASKS = 2
-NEW_LABELS_PER_TASK = 40
+NEW_LABELS_PER_TASK = 1
 NAME = "B128_E10_AdamW_lr0.001_wlr0.0_wDec0.025_mom0.9_distill0._noCL_40x40"
 
 def main():
@@ -76,10 +76,10 @@ def main():
 
     prev_labels = []
     current_labels = random.sample(labels, k=NEW_LABELS_PER_TASK)
-    for i in range(TASKS):
+    for i in range(1, TASKS):
         # train
         model.train(
-            save_feature_maps=False,
+            save_feature_maps=True,
             distillation=False,
             distill=0., # distillation weight
             save=True,

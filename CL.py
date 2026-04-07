@@ -9,14 +9,14 @@ import random
 
 TASKS = 2
 NEW_LABELS_PER_TASK = 40
-NAME = "B128_E10_AdamW_lr0.001_wlr0.0_wDec0.025_mom0.9_distill1.5_CL_40x40Debug_Buff50000"
+NAME = "B128_E10_AdamW_lr0.001_wlr0.0_wDec0.025_mom0.9_distill0.1_CL_40x40_Buff7500_lossBackwards"
 
 def main():
 
     random.seed(1234)
     os.environ["PYTHONHASHSEED"] = "0"
 
-    model = YOLOE(f"/LENA/pretrained_weights/yoloe-v8s-seg.pt")
+    model = YOLOE(f"/LENA/runs/CL/B128_E10_AdamW_lr0.001_wlr0.0_wDec0.025_mom0.9_distill1.5_CL_40x40_Buff7500/task0/train/weights/last.pt")
 
     # Ensure pe is set for classes
     DATA = "ultralytics/cfg/datasets/coco.yaml"
@@ -49,7 +49,7 @@ def main():
     kwargs = {
         'data': DATA,
         'batch': 128,
-        'epochs': 6,
+        # 'epochs': 6,
         'optimizer': "AdamW",
         'lr0': 1e-3,
         'warmup_bias_lr': 0.00,
@@ -72,12 +72,15 @@ def main():
         'erasing': 0.0,
         'auto_augment': None
     }
-    prev_labels = labels[:40]
-    current_labels = labels[40:] #random.sample(labels, k=NEW_LABELS_PER_TASK)
+    prev_labels = random.sample(labels, k=NEW_LABELS_PER_TASK)
+    labels_ = set(labels).difference(prev_labels)
+    labels_ = list(labels_)
+    current_labels = random.sample(labels_, k=NEW_LABELS_PER_TASK)
+    epochs = [6, 12, 12]
 
     for i in range(1, TASKS):
         # get feature maps, logits, etc
-        if i > 0:
+        if i > 1:
             try:
                 model.train(
                     save_feature_maps=True, # !!!
@@ -86,6 +89,7 @@ def main():
                     classes=[name2idx[name] for name in current_labels],
                     prev_classes=[name2idx[name] for name in prev_labels],
                     trainer=YOLOEPECLSegTrainer,
+                    epochs=epochs[i],
                     **kwargs
                 )
             except StopIteration:
@@ -95,14 +99,15 @@ def main():
         model.train(
             save_feature_maps=False,
             distillation=i > 0,
-            distill=1.5, # distillation weight
+            distill=0.1, # distillation weight
             save=True,
             freeze=freeze,
             classes=[name2idx[name] for name in current_labels],
             prev_classes=[name2idx[name] for name in prev_labels],
             project=f"/LENA/runs/CL/{NAME}/task{i}",
             trainer=YOLOEPECLSegTrainer if i > 0 else YOLOEPESegTrainer,
-            **kwargs
+            epochs=epochs[i],
+            **kwargs,
         )
 
         del model
@@ -110,10 +115,11 @@ def main():
         
         model = YOLOE(f"/LENA/runs/CL/{NAME}/task{i}/train/weights/last.pt")
         
-        labels_ = set(labels).difference(current_labels)
-        labels_ = list(labels_)
-        prev_labels = current_labels.copy()
-        current_labels += random.sample(labels_, k=NEW_LABELS_PER_TASK)
+        # labels_ = set(labels).difference(current_labels)
+        # labels_ = list(labels_)
+        # prev_labels += current_labels.copy() 
+        # current_labels = random.sample(labels_, k=NEW_LABELS_PER_TASK)
+
 
 
 

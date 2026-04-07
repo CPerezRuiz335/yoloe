@@ -151,6 +151,11 @@ class BaseDataset(Dataset):
                 if "texts" in self.labels[i]:
                     del self.labels[i]["texts"]
 
+        if include_class is not None:
+            keep = [i for i, lb in enumerate(self.labels) if len(lb["cls"])]
+            self.labels = [self.labels[i] for i in keep]
+            self.im_files = [self.im_files[i] for i in keep]
+
     def load_image(self, i, rect_mode=True):
         """Loads 1 image from dataset index 'i', returns (im, resized hw)."""
         im, f, fn = self.ims[i], self.im_files[i], self.npy_files[i]

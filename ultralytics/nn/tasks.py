@@ -771,6 +771,7 @@ class YOLOEModel(DetectionModel):
                 return type(obj)(to_cpu(x) for x in obj)
             else:
                 return obj
+        
         if "idx" in batch:
             batch['training'] = True
 
@@ -780,6 +781,7 @@ class YOLOEModel(DetectionModel):
             if self.criterion.hyp.save_feature_maps:
                 out.parent.mkdir(parents=True, exist_ok=True)
                 torch.save(to_cpu(preds[0]), out)
+                print(out)
             elif self.criterion.hyp.distillation:
                 if out.parent.exists():
                     batch['feature_maps'] = torch.load(out)

@@ -84,7 +84,6 @@ def seed_worker(worker_id):  # noqa
 def build_yolo_dataset(cfg, img_path, batch, data, mode="train", rect=False, stride=32, multi_modal=False, 
                        load_vp=True, CL=False):
     """Build YOLO Dataset."""
-    breakpoint()
     dataset = YOLOMultiModalDataset if multi_modal else YOLODataset
     dataset = YOLOCLDataset if CL else dataset
     return dataset(
@@ -130,7 +129,6 @@ def build_grounding(cfg, img_path, json_file, batch, mode="train", rect=False, s
 
 
 def build_dataloader(dataset, batch, workers, shuffle=True, rank=-1):
-    breakpoint()
     """Return an InfiniteDataLoader or DataLoader for training or validation set."""
     batch = min(batch, len(dataset))
     nd = torch.cuda.device_count()  # number of CUDA devices

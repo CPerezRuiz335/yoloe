@@ -275,7 +275,6 @@ class YOLOCLDataset(YOLODataset):
         super().__init__(*args, **kwargs)
 
     def update_labels(self, include_class): # include class is optional list
-        breakpoint()
         include_class_array = np.array(self.hyp.prev_classes).reshape(1, -1)
 
         for i in range(len(self.labels)):
@@ -355,7 +354,10 @@ class YOLOCLDataset(YOLODataset):
             if self.labels[i]["keypoints"] is not None:
                 self.labels[i]["keypoints"] = self.labels[i]["keypoints"][keep_idxs]
 
-        breakpoint()
+        keep = [i for i, lb in enumerate(self.labels) if len(lb["cls"])]
+        self.labels = [self.labels[i] for i in keep]
+        self.im_files = [self.im_files[i] for i in keep]
+
 
 
 

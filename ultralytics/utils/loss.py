@@ -276,7 +276,7 @@ class v8SegmentationLoss(v8DetectionLoss):
 
     def __call__(self, preds, batch):
         """Calculate and return the loss for the YOLO model."""
-        loss = torch.zeros(4, device=self.device)  # box, cls, dfl
+        loss = torch.zeros(5, device=self.device)  # box, cls, dfl
         feats, pred_masks, proto = preds if len(preds) == 3 else preds[1]
         batch_size, _, mask_h, mask_w = proto.shape  # batch size, number of masks, mask height, mask width
         pred_distri, pred_scores = torch.cat([xi.view(feats[0].shape[0], self.no, -1) for xi in feats], 2).split(
@@ -285,30 +285,13 @@ class v8SegmentationLoss(v8DetectionLoss):
 
         actual_cls = set(batch["cls"].detach().unique().tolist())
         prev_cls = set(self.hyp.prev_classes)
-        actual_cls.difference(prev_cls)
+        in_second_dataset = actual_cls.difference(prev_cls)
 
         if self.hyp.distillation and not self.hyp.save_feature_maps:
             ... # breakpoint()
 
-        if not prev_cls and self.hyp.distillation and batch.get('training', False):
 
-            feats_distill = batch['feature_maps']
-            teacher_distri, teacher_scores = torch.cat(
-                [xi.view(feats_distill[0].shape[0], self.no, -1) for xi in feats_distill], 
-                2).split((self.reg_max * 4, self.nc), 1)
-            
-            kv_loss = torch.nn.KLDivLoss(reduction="batchmean", log_target=True)
-            loss = torch.cat([loss, kv_loss(
-                F.log_softmax(pred_distri, dim=1),
-                F.log_softmax(teacher_distri, dim=1).cuda()
-            ).unsqueeze(0)])
-            loss[4] *= self.hyp.distill # distillation gain
-
-            loss = torch.cat([loss, kv_loss(
-                F.log_softmax(pred_scores, dim=1),
-                F.log_softmax(teacher_scores, dim=1).cuda()
-            ).unsqueeze(0)])
-            loss[5] *= self.hyp.distill # distillation gain
+        
 
         # B, grids, ..
         pred_scores = pred_scores.permute(0, 2, 1).contiguous()
@@ -389,12 +372,34 @@ class v8SegmentationLoss(v8DetectionLoss):
         loss[2] *= self.hyp.cls  # cls gain
         loss[3] *= self.hyp.dfl  # dfl gain
 
-        if self.hyp.load_vp:
-            optim_loss = loss[2]
-        else:
-            optim_loss = loss.sum()
+        optim_loss = loss[:4].sum() if not self.hyp.load_vp else loss[2]
         
-        return optim_loss * batch_size, loss.detach()  # loss(box, cls, dfl)
+        if not in_second_dataset and self.hyp.distillation and batch.get('training', False):
+            feats_distill = batch['feature_maps']
+            teacher_distri, teacher_scores = torch.cat(
+                [xi.view(feats_distill[0].shape[0], self.no, -1) for xi in feats_distill], 2
+            ).split((self.reg_max * 4, self.nc), 1)
+
+            B, A, _ = pred_distri.shape
+            pred_distri_kl = pred_distri.view(B, A, 4, self.reg_max)
+            teacher_distri_kl = teacher_distri.view(B, A, 4, self.reg_max).to(pred_distri.device)
+            teacher_scores = teacher_scores.permute(0, 2, 1).contiguous().to(pred_scores.device)
+
+            kl = torch.nn.KLDivLoss(reduction="none", log_target=True)
+            distill_box = kl(
+                F.log_softmax(pred_distri_kl, dim=-1),
+                F.log_softmax(teacher_distri_kl, dim=-1)
+            ).sum(dim=-1).mean()
+            distill_cls = kl(
+                F.log_softmax(pred_scores, dim=-1),
+                F.log_softmax(teacher_scores, dim=-1)
+            ).sum(dim=-1).mean()
+
+            loss[4] = (distill_box + distill_cls) * self.hyp.distill
+            optim_loss += loss[4]
+
+        return optim_loss * batch_size, loss.detach()  # box, seg, cls, dfl, distill
+    
 
     @staticmethod
     def single_mask_loss(

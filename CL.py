@@ -9,7 +9,7 @@ import random
 
 TASKS = 2
 NEW_LABELS_PER_TASK = 40
-NAME = "B128_E10_AdamW_lr0.001_wlr0.0_wDec0.025_mom0.9_distill0.1_CL_40x40_Buff7500_lossBackwards"
+NAME = "B128_E10_AdamW_lr0.001_wlr0.0_wDec0.025_mom0.9_distill0.1_CL_40x40_Buff15000_lossBackwards"
 
 def main():
 
@@ -80,7 +80,7 @@ def main():
 
     for i in range(1, TASKS):
         # get feature maps, logits, etc
-        if i > 1:
+        if i > 0:
             try:
                 model.train(
                     save_feature_maps=True, # !!!

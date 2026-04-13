@@ -16,7 +16,7 @@ DATA_YAML = "coco.yaml"
 # -----------------------------
 METHODS = {
     # "5000": "B128_E10_AdamW_lr0.001_wlr0.0_wDec0.025_mom0.9_distill1.5_CL_40x40_Buff5000",
-    "7500": "B128_E10_AdamW_lr0.001_wlr0.0_wDec0.025_mom0.9_distill0.1_CL_40x40_Buff7500_lossBackwards",
+    "15000": "B128_E10_AdamW_lr0.001_wlr0.0_wDec0.025_mom0.9_distill0.1_CL_40x40_Buff15000_lossBackwards",
     # "50000": "B128_E10_AdamW_lr0.001_wlr0.0_wDec0.025_mom0.9_distill1.5_CL_40x40_Buff50000",
 
     # "methodX": "folder_name_here",

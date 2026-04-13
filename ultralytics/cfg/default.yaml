@@ -134,4 +134,4 @@ train_pe_path: None
 distillation: false 
 prev_classes: []
 save_feature_maps: false
-buffer_size: 7500
+buffer_size: 15000

@@ -264,7 +264,7 @@ class YOLODataset(BaseDataset):
         return new_batch
 
 
-class YOLOCLDataset(YOLODataset):
+class YOLOCLDatasetRandom(YOLODataset):
     """
     CL Dataset
     """
@@ -359,7 +359,18 @@ class YOLOCLDataset(YOLODataset):
         self.im_files = [self.im_files[i] for i in keep]
 
 
+class YOLOCLDataset(YOLODataset): # embeddings
+    """
+    CL Dataset
+    """
 
+    def __init__(self, *args, **kwargs):
+        """Initializes the YOLODataset with optional configurations for segments and keypoints."""
+        self.hyp = kwargs["hyp"]
+        super().__init__(*args, **kwargs)
+
+    def update_labels(self, include_class): # include class is optional list
+        
 
 
     

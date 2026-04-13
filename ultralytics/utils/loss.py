@@ -384,7 +384,7 @@ class v8SegmentationLoss(v8DetectionLoss):
             pred_distri_kl = pred_distri.view(B, A, 4, self.reg_max)
             teacher_distri_kl = teacher_distri.view(B, A, 4, self.reg_max).to(pred_distri.device)
             teacher_scores = teacher_scores.permute(0, 2, 1).contiguous().to(pred_scores.device)
-
+            
             kl = torch.nn.KLDivLoss(reduction="none", log_target=True)
             distill_box = kl(
                 F.log_softmax(pred_distri_kl, dim=-1),

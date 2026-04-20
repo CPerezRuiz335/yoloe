@@ -264,7 +264,7 @@ class YOLODataset(BaseDataset):
         return new_batch
 
 
-class YOLOCLDatasetRandom(YOLODataset):
+class YOLOCLDataset(YOLODataset):
     """
     CL Dataset
     """
@@ -359,17 +359,17 @@ class YOLOCLDatasetRandom(YOLODataset):
         self.im_files = [self.im_files[i] for i in keep]
 
 
-class YOLOCLDataset(YOLODataset): # embeddings
-    """
-    CL Dataset
-    """
+# class YOLOCLDataset(YOLODataset): # embeddings
+#     """
+#     CL Dataset
+#     """
 
-    def __init__(self, *args, **kwargs):
-        """Initializes the YOLODataset with optional configurations for segments and keypoints."""
-        self.hyp = kwargs["hyp"]
-        super().__init__(*args, **kwargs)
+#     def __init__(self, *args, **kwargs):
+#         """Initializes the YOLODataset with optional configurations for segments and keypoints."""
+#         self.hyp = kwargs["hyp"]
+#         super().__init__(*args, **kwargs)
 
-    def update_labels(self, include_class): # include class is optional list
+#     def update_labels(self, include_class): # include class is optional list
         
 
 
@@ -394,6 +394,7 @@ class YOLOMultiModalDataset(YOLODataset):
         super().__init__(*args, data=data, task=task, **kwargs)
 
     def update_labels_info(self, label):
+        # breakpoint()
         """Add texts information for multi-modal model training."""
         labels = super().update_labels_info(label)
         # NOTE: some categories are concatenated with its synonyms by `/`.
@@ -410,6 +411,124 @@ class YOLOMultiModalDataset(YOLODataset):
             index = -2 if self.load_vp else -1
             transforms.insert(index, RandomLoadText(text_model=hyp.text_model, max_samples=min(self.data["nc"], 80), padding=True))
         return transforms
+
+
+class YOLOCLMultiModalDataset(YOLOMultiModalDataset):
+    """
+    Dataset class for loading object detection and/or segmentation labels in YOLO format with multi-modal support.
+
+    This class extends YOLODataset to add text information for multi-modal model training, enabling models to
+    process both image and text data.
+
+    Methods:
+        update_labels_info: Add text information for multi-modal model training.
+        build_transforms: Enhance data transformations with text augmentation.
+
+    Examples:
+        >>> dataset = YOLOMultiModalDataset(img_path="path/to/images", data={"names": {0: "person"}}, task="detect")
+        >>> batch = next(iter(dataset))
+        >>> print(batch.keys())  # Should include 'texts'
+    """
+
+    def __init__(self, *args, data: dict | None = None, task: str = "detect", **kwargs):
+        """
+        Initialize a YOLOMultiModalDataset.
+
+        Args:
+            data (dict, optional): Dataset configuration dictionary.
+            task (str): Task type, one of 'detect', 'segment', 'pose', or 'obb'.
+            *args (Any): Additional positional arguments for the parent class.
+            **kwargs (Any): Additional keyword arguments for the parent class.
+        """
+        self.hyp = kwargs['hyp']
+        super().__init__(*args, data=data, task=task, **kwargs)
+
+    def update_labels(self, include_class):
+        import random
+        include_class_array = np.array(self.hyp.prev_classes).reshape(1, -1)
+
+        for i in range(len(self.labels)):
+            #if include_class is not None:
+            cls = self.labels[i]["cls"]
+            bboxes = self.labels[i]["bboxes"]
+            segments = self.labels[i]["segments"]
+            keypoints = self.labels[i]["keypoints"]
+            j = (cls == include_class_array).any(1)
+            self.labels[i]["cls"] = cls[j]
+            self.labels[i]["bboxes"] = bboxes[j]
+            if segments:
+                self.labels[i]["segments"] = [segments[si] for si, idx in enumerate(j) if idx]
+            if keypoints is not None:
+                self.labels[i]["keypoints"] = keypoints[j]
+
+            if self.single_cls:
+                self.labels[i]["cls"][:, 0] = 0
+                if "texts" in self.labels[i]:
+                    del self.labels[i]["texts"]
+
+        # Now they are filtered by prev_classes, time to remove the ones exceeding 
+        # buffer limit
+        random.seed(1234)
+        cls_to_idx = {i: [] for i in self.hyp.prev_classes}
+
+
+        for i in range(len(self.labels)):
+            #if include_class is not None:
+            cls = self.labels[i]["cls"]
+            if not cls.size:
+                continue
+            for j, cls_ in enumerate(cls):
+                cls_to_idx[cls_.astype(int).item()].append(
+                    (i, j)
+                )
+        
+        instances_per_class = self.hyp.buffer_size // len(cls_to_idx)
+        cls_to_idx_sampled = {
+            i: values if instances_per_class >= len(values) else random.sample(values, instances_per_class)
+            for i, values in cls_to_idx.items() 
+        }
+
+        img_to_keep = {}
+
+        for _, sampled_list in cls_to_idx_sampled.items():
+            for img_idx, bbox_idx in sampled_list:
+                if img_idx not in img_to_keep:
+                    img_to_keep[img_idx] = set()
+                img_to_keep[img_idx].add(bbox_idx)
+
+        # 5) Filter each image keeping only sampled bbox indices
+        for i in range(len(self.labels)):
+            keep_idxs = img_to_keep.get(i, set())
+
+            if not keep_idxs:
+                # no sampled instances for this image -> make it empty
+                self.labels[i]["cls"] = self.labels[i]["cls"][:0]
+                self.labels[i]["bboxes"] = self.labels[i]["bboxes"][:0]
+
+                if self.labels[i]["segments"]:
+                    self.labels[i]["segments"] = []
+
+                if self.labels[i]["keypoints"] is not None:
+                    self.labels[i]["keypoints"] = self.labels[i]["keypoints"][:0]
+
+                continue
+
+            keep_idxs = sorted(keep_idxs)
+
+            self.labels[i]["cls"] = self.labels[i]["cls"][keep_idxs]
+            self.labels[i]["bboxes"] = self.labels[i]["bboxes"][keep_idxs]
+
+            if self.labels[i]["segments"]:
+                self.labels[i]["segments"] = [self.labels[i]["segments"][k] for k in keep_idxs]
+
+            if self.labels[i]["keypoints"] is not None:
+                self.labels[i]["keypoints"] = self.labels[i]["keypoints"][keep_idxs]
+
+        keep = [i for i, lb in enumerate(self.labels) if len(lb["cls"])]
+        self.labels = [self.labels[i] for i in keep]
+        self.im_files = [self.im_files[i] for i in keep]
+
+
 
 from ultralytics.utils.ops import xyxy2xywhn
 

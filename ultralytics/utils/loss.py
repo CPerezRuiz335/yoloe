@@ -287,12 +287,6 @@ class v8SegmentationLoss(v8DetectionLoss):
         prev_cls = set(self.hyp.prev_classes)
         in_second_dataset = actual_cls.difference(prev_cls)
 
-        if self.hyp.distillation and not self.hyp.save_feature_maps:
-            ... # breakpoint()
-
-
-        
-
         # B, grids, ..
         pred_scores = pred_scores.permute(0, 2, 1).contiguous()
         pred_distri = pred_distri.permute(0, 2, 1).contiguous()
@@ -803,7 +797,7 @@ class TVPDetectLoss:
         self.vp_criterion = v8DetectionLoss(model)
     
     def __call__(self, preds, batch):
-        breakpoint()
+        #breakpoint()
         feats = preds[1] if isinstance(preds, tuple) else preds
         
         assert(self.tp_criterion.reg_max == self.vp_criterion.reg_max)
@@ -856,26 +850,26 @@ class TVPSegmentLoss:
             tp_feats.append(torch.cat((box, cls_tp), dim=1))
             vp_feats.append(torch.cat((box, cls_vp), dim=1))
 
-        def to_cpu(obj):
-            if isinstance(obj, torch.Tensor):
-                return obj.cpu()
-            elif isinstance(obj, (list, tuple)):
-                return type(obj)(to_cpu(x) for x in obj)
-            else:
-                return obj
+        # def to_cpu(obj):
+        #     if isinstance(obj, torch.Tensor):
+        #         return obj.cpu()
+        #     elif isinstance(obj, (list, tuple)):
+        #         return type(obj)(to_cpu(x) for x in obj)
+        #     else:
+        #         return obj
         
-        p = Path(batch['im_file'][0])
-        out = p.parents[1].with_name("features") / p.parent.name / (str(batch['idx']) + ".pt")
+        # p = Path(batch['im_file'][0])
+        # out = p.parents[1].with_name("features") / p.parent.name / (str(batch['idx']) + ".pt")
         
-        breakpoint()
-        if self.vp_criterion.hyp.save_feature_maps:
-            out.parent.mkdir(parents=True, exist_ok=True)
-            torch.save(to_cpu(vp_feats), out)
-        elif self.vp_criterion.hyp.distillation:
-            if out.parent.exists():
-                batch['feature_maps'] = torch.load(out)
-            else:
-                raise RuntimeError(f"Teacher's features not found in {str(out)}")
+        # breakpoint()
+        # if self.vp_criterion.hyp.save_feature_maps:
+        #     out.parent.mkdir(parents=True, exist_ok=True)
+        #     torch.save(to_cpu(vp_feats), out)
+        # elif self.vp_criterion.hyp.distillation:
+        #     if out.parent.exists():
+        #         batch['feature_maps'] = torch.load(out)
+        #     else:
+        #         raise RuntimeError(f"Teacher's features not found in {str(out)}")
 
         vp_loss = self.vp_criterion((vp_feats, pred_masks, proto), batch)
         

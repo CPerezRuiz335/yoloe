@@ -1,5 +1,10 @@
 from ultralytics import YOLOE
-from ultralytics.models.yolo.yoloe.train_pe import YOLOEPECLSegTrainer, YOLOEPESegTrainer
+from ultralytics.models.yolo.yoloe.train_pe import YOLOEPECLSegTrainer, \
+                                                   YOLOEPESegTrainer, \
+                                                   YOLOEPECLSegTrainerSAVPE
+
+from ultralytics.models.yolo.yoloe.train_vp import YOLOEVPTrainer 
+
 import os
 from ultralytics.nn.tasks import guess_model_scale
 from ultralytics.utils import yaml_load, LOGGER
@@ -10,13 +15,15 @@ import random
 TASKS = 2
 NEW_LABELS_PER_TASK = 40
 NAME = "B128_E10_AdamW_lr0.001_wlr0.0_wDec0.025_mom0.9_distill0.1_CL_40x40_Buff15000_lossBackwards"
+NAME = "VP" 
+
 
 def main():
 
     random.seed(1234)
     os.environ["PYTHONHASHSEED"] = "0"
 
-    model = YOLOE(f"/LENA/runs/CL/B128_E10_AdamW_lr0.001_wlr0.0_wDec0.025_mom0.9_distill1.5_CL_40x40_Buff7500/task0/train/weights/last.pt")
+    model = YOLOE(f"/LENA/pretrained_weights/yoloe-11l-seg.pt")
 
     # Ensure pe is set for classes
     DATA = "ultralytics/cfg/datasets/coco.yaml"
@@ -29,7 +36,7 @@ def main():
     head_index = len(model.model.model) - 1
     freeze = [str(f) for f in range(0, head_index)]
     for name, child in model.model.model[-1].named_children():
-        if 'cv3' not in name:
+        if 'cv3' not in name and 'savpe' not in name:
             freeze.append(f"{head_index}.{name}")
 
     freeze.extend([f"{head_index}.cv3.0.0", 
@@ -72,13 +79,13 @@ def main():
         'erasing': 0.0,
         'auto_augment': None
     }
-    prev_labels = random.sample(labels, k=NEW_LABELS_PER_TASK)
-    labels_ = set(labels).difference(prev_labels)
-    labels_ = list(labels_)
-    current_labels = random.sample(labels_, k=NEW_LABELS_PER_TASK)
+    prev_labels = [] #random.sample(labels, k=NEW_LABELS_PER_TASK)
+    # labels_ = set(labels).difference(prev_labels)
+    # labels_ = list(labels_)
+    current_labels = random.sample(labels, k=NEW_LABELS_PER_TASK)
     epochs = [6, 12, 12]
 
-    for i in range(1, TASKS):
+    for i in range(0, TASKS):
         # get feature maps, logits, etc
         if i > 0:
             try:
@@ -88,7 +95,7 @@ def main():
                     freeze=len(model.model.model),
                     classes=[name2idx[name] for name in current_labels],
                     prev_classes=[name2idx[name] for name in prev_labels],
-                    trainer=YOLOEPECLSegTrainer,
+                    trainer=YOLOEPECLSegTrainerSAVPE,
                     epochs=epochs[i],
                     **kwargs
                 )
@@ -105,7 +112,7 @@ def main():
             classes=[name2idx[name] for name in current_labels],
             prev_classes=[name2idx[name] for name in prev_labels],
             project=f"/LENA/runs/CL/{NAME}/task{i}",
-            trainer=YOLOEPECLSegTrainer if i > 0 else YOLOEPESegTrainer,
+            trainer=YOLOEPECLSegTrainerSAVPE if i > 0 else YOLOEVPTrainer,
             epochs=epochs[i],
             **kwargs,
         )
@@ -115,10 +122,10 @@ def main():
         
         model = YOLOE(f"/LENA/runs/CL/{NAME}/task{i}/train/weights/last.pt")
         
-        # labels_ = set(labels).difference(current_labels)
-        # labels_ = list(labels_)
-        # prev_labels += current_labels.copy() 
-        # current_labels = random.sample(labels_, k=NEW_LABELS_PER_TASK)
+        labels_ = set(labels).difference(current_labels)
+        labels_ = list(labels_)
+        prev_labels += current_labels.copy() 
+        current_labels = random.sample(labels_, k=NEW_LABELS_PER_TASK)
 
 
 

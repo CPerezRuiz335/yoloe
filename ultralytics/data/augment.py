@@ -2247,13 +2247,15 @@ class RandomLoadText:
         self.padding = padding
         self.padding_value = padding_value
         
-        import json
-        with open('tools/global_grounding_neg_cat.json', 'r') as f:
-            self.global_grounding_neg_cats = np.array(json.load(f))
+        # import json
+        # with open('tools/global_grounding_neg_cat.json', 'r') as f:
+        #     self.global_grounding_neg_cats = np.array(json.load(f))
         
-        self.global_grounding_neg_embeddings = torch.load(f'tools/{text_model}/global_grounding_neg_embeddings.pt')
+        # self.global_grounding_neg_embeddings = torch.load(f'tools/{text_model}/global_grounding_neg_embeddings.pt')
         
-        self.train_label_embeddings = torch.load(f'tools/{text_model}/train_label_embeddings.pt')
+        self.train_label_embeddings = torch.load(f'coco-pe.pt')
+        self.train_label_embeddings = {name: self.train_label_embeddings['pe'][0, i].half()
+                                       for i, name in enumerate(self.train_label_embeddings['names'])}
         
 
     def __call__(self, labels: dict) -> dict:
@@ -2275,6 +2277,7 @@ class RandomLoadText:
             >>> labels = {"cls": np.array([[0], [1], [2]]), "texts": [["dog"], ["cat"], ["bird"]]}
             >>> updated_labels = loader(labels)
         """
+        # breakpoint()
         assert "texts" in labels, "No texts found in labels."
         class_texts = labels["texts"]
         num_classes = len(class_texts)
@@ -2302,7 +2305,7 @@ class RandomLoadText:
             new_cls.append([label2ids[label]])
         labels["instances"] = labels["instances"][valid_idx]
         labels["cls"] = np.array(new_cls)
-
+        # breakpoint()
         # Randomly select one prompt when there's more than one prompts
         texts = []
         for label in sampled_labels:
@@ -2310,7 +2313,7 @@ class RandomLoadText:
             assert len(prompts) > 0
             prompt = self.prompt_format.format(prompts[random.randrange(len(prompts))])
             texts.append(prompt)
-        
+        # breakpoint()
         txt_feats = []
         for text in texts:
             txt_feats.append(self.train_label_embeddings[text])
@@ -2318,24 +2321,26 @@ class RandomLoadText:
             txt_feats = torch.stack(txt_feats, dim=0)
         else:
             txt_feats = None
+
+        # breakpoint()
         
-        if self.padding:
-            valid_labels = len(pos_labels) + len(neg_labels)
-            num_padding = self.max_samples - valid_labels
-            if num_padding > 0:
-                # texts += [self.padding_value] * num_padding
-                # pair_scores = txt_feats @ self.global_grounding_neg_embeddings.T
-                # pair_scores = pair_scores.amax(dim=0)
-                # pad_net_cat_indexs = np.array(torch.where(pair_scores < 0.8)[0])
-                global_neg_cat_len = self.global_grounding_neg_embeddings.shape[0]
-                pad_net_cat_indexs = np.random.choice(np.arange(0, global_neg_cat_len), size=num_padding, replace=False)
+        # if self.padding:
+        #     valid_labels = len(pos_labels) + len(neg_labels)
+        #     num_padding = self.max_samples - valid_labels
+        #     if num_padding > 0:
+        #         # texts += [self.padding_value] * num_padding
+        #         # pair_scores = txt_feats @ self.global_grounding_neg_embeddings.T
+        #         # pair_scores = pair_scores.amax(dim=0)
+        #         # pad_net_cat_indexs = np.array(torch.where(pair_scores < 0.8)[0])
+        #         global_neg_cat_len = self.global_grounding_neg_embeddings.shape[0]
+        #         pad_net_cat_indexs = np.random.choice(np.arange(0, global_neg_cat_len), size=num_padding, replace=False)
                 
-                pad_net_cat_embeddings = self.global_grounding_neg_embeddings[pad_net_cat_indexs]
+        #         pad_net_cat_embeddings = self.global_grounding_neg_embeddings[pad_net_cat_indexs]
                 
-                if txt_feats is not None:
-                    txt_feats = torch.cat((txt_feats, pad_net_cat_embeddings), dim=0)
-                else:
-                    txt_feats = pad_net_cat_embeddings
+        #         if txt_feats is not None:
+        #             txt_feats = torch.cat((txt_feats, pad_net_cat_embeddings), dim=0)
+        #         else:
+        #             txt_feats = pad_net_cat_embeddings
 
         assert(txt_feats.shape[0] == self.max_samples)
         labels["texts"] = txt_feats

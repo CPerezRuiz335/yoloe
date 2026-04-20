@@ -9,7 +9,7 @@ import torch
 from PIL import Image
 from torch.utils.data import dataloader, distributed
 
-from ultralytics.data.dataset import GroundingDataset, YOLOCLDataset, YOLODataset, YOLOMultiModalDataset
+from ultralytics.data.dataset import GroundingDataset, YOLOCLDataset, YOLODataset, YOLOMultiModalDataset, YOLOCLMultiModalDataset
 from ultralytics.data.loaders import (
     LOADERS,
     LoadImagesAndVideos,
@@ -86,6 +86,7 @@ def build_yolo_dataset(cfg, img_path, batch, data, mode="train", rect=False, str
     """Build YOLO Dataset."""
     dataset = YOLOMultiModalDataset if multi_modal else YOLODataset
     dataset = YOLOCLDataset if CL else dataset
+    dataset = YOLOCLMultiModalDataset if (CL and multi_modal) else dataset
     return dataset(
         img_path=img_path,
         imgsz=cfg.imgsz,

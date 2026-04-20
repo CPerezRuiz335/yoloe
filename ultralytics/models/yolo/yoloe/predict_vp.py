@@ -85,8 +85,8 @@ class YOLOEVPPredictorMixin:
 
         self.prompts = torch.nn.utils.rnn.pad_sequence([label["visuals"] for label in labels], batch_first=True).to(self.device)
         
-        self.model.model[-1].nc = self.prompts.shape[1]
-        self.model.names = [f"object{i}" for i in range(self.prompts.shape[1])]
+        self.model.model.model[-1].nc = self.prompts.shape[1]
+        self.model.model.names = [f"object{i}" for i in range(self.prompts.shape[1])]
         
         return [label["img"] for label in labels]
 

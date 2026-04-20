@@ -15,11 +15,11 @@ DATA_YAML = "coco.yaml"
 # 0. METHODS (ADD AS MANY AS YOU WANT)
 # -----------------------------
 METHODS = {
-    # "5000": "B128_E10_AdamW_lr0.001_wlr0.0_wDec0.025_mom0.9_distill1.5_CL_40x40_Buff5000",
-    "15000": "B128_E10_AdamW_lr0.001_wlr0.0_wDec0.025_mom0.9_distill0.1_CL_40x40_Buff15000_lossBackwards",
-    # "50000": "B128_E10_AdamW_lr0.001_wlr0.0_wDec0.025_mom0.9_distill1.5_CL_40x40_Buff50000",
-
-    # "methodX": "folder_name_here",
+    "5000":  "VP_5000",
+    "7000":  "VP_7000",
+    "10000": "VP_10000",
+    "15000": "VP_15000",
+    "30000": "VP_30000",
 }
 
 # -----------------------------

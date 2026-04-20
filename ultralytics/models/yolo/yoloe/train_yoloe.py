@@ -25,11 +25,20 @@ class YOLOETrainerFromScratch(YOLOETrainer):
         """
         gs = max(int(de_parallel(self.model).stride.max() if self.model else 0), 32)
         if mode != "train":
-            return build_yolo_dataset(self.args, img_path, batch, self.data, mode=mode, rect=False, stride=gs, load_vp=False)
+            return build_yolo_dataset(self.args, 
+                                      img_path, 
+                                      batch, 
+                                      self.data, 
+                                      mode=mode, 
+                                      rect=False, 
+                                      stride=gs)
         dataset = [
-            build_yolo_dataset(self.args, im_path, batch, self.training_data[im_path], stride=gs, multi_modal=True)
+            build_yolo_dataset(self.args, im_path, batch, 
+                               self.training_data[im_path], stride=gs, 
+                               multi_modal=True)
             if isinstance(im_path, str)
-            else build_grounding(self.args, im_path["img_path"], im_path["json_file"], batch, stride=gs)
+            else build_grounding(self.args, im_path["img_path"], 
+                                 im_path["json_file"], batch, stride=gs)
             for im_path in img_path
         ]
         return YOLOConcatDataset(dataset) if len(dataset) > 1 else dataset[0]
